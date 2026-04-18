@@ -1,0 +1,157 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+local LocalPlayer = Players.LocalPlayer
+
+-- 1. HARD FILTER (Updated as requested)
+local Blacklist = {
+    "badword1", "badword2", "badword3", "badword4",
+    "badword5", "badword6", "badword7",
+    "badword8", "badword9", "badword10",
+    "badword11", "badword12",
+    "badword13", "badword14", "badword15",
+    "badword16", "badword17", "badword18"
+}
+
+local function FilterText(text)
+    local filtered = text
+    local lowerText = text:lower()
+    for _, word in pairs(Blacklist) do
+        local replacement = string.rep("*", utf8.len(word) or #word)
+        filtered = string.gsub(filtered, word, replacement)
+    end
+    return filtered
+end
+
+-- 2. COMMUNICATION CHANNEL
+local REMOTE_NAME = "RedHub_Final_V10"
+local ChatRemote = ReplicatedStorage:FindFirstChild(REMOTE_NAME)
+if not ChatRemote then
+    ChatRemote = Instance.new("RemoteEvent")
+    ChatRemote.Name = REMOTE_NAME
+    ChatRemote.Parent = ReplicatedStorage
+end
+
+-- 3. MAIN UI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "RedHub_Chat_V10"
+ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false
+
+-- Toggle Button
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Name = "ToggleChat"
+ToggleBtn.Parent = ScreenGui
+ToggleBtn.Size = UDim2.new(0, 40, 0, 40)
+ToggleBtn.Position = UDim2.new(0, 10, 0, 100)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+ToggleBtn.Text = "💬"
+ToggleBtn.TextColor3 = Color3.new(1, 1, 1)
+ToggleBtn.TextSize = 20
+ToggleBtn.ZIndex = 10
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
+
+local Main = Instance.new("Frame")
+Main.Name = "MainChat"
+Main.Size = UDim2.new(0, 350, 0, 250)
+Main.Position = UDim2.new(0, 60, 0, 10)
+Main.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Main.BackgroundTransparency = 0.5
+Main.Visible = true
+Main.Active = true
+Main.Draggable = true
+Main.Parent = ScreenGui
+Instance.new("UICorner", Main)
+
+local Scroll = Instance.new("ScrollingFrame")
+Scroll.Size = UDim2.new(1, -10, 1, -50)
+Scroll.Position = UDim2.new(0, 5, 0, 5)
+Scroll.BackgroundTransparency = 1
+Scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+Scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Scroll.ScrollBarThickness = 3
+Scroll.Parent = Main
+
+local UIList = Instance.new("UIListLayout")
+UIList.Parent = Scroll
+UIList.SortOrder = Enum.SortOrder.LayoutOrder
+UIList.Padding = UDim.new(0, 5)
+
+local Input = Instance.new("TextBox")
+Input.Size = UDim2.new(1, -10, 0, 35)
+Input.Position = UDim2.new(0, 5, 1, -40)
+Input.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Input.PlaceholderText = "Type your message here..."
+Input.Text = ""
+Input.TextColor3 = Color3.new(1, 1, 1)
+Input.Font = Enum.Font.SourceSansBold
+Input.TextSize = 16
+Input.ClearTextOnFocus = false
+Input.Parent = Main
+Instance.new("UICorner", Input)
+
+-- 4. TOGGLE LOGIC
+ToggleBtn.MouseButton1Click:Connect(function()
+    Main.Visible = not Main.Visible
+    if Main.Visible then
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+    else
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    end
+end)
+
+-- 5. MESSAGE DISPLAY
+local function AddMessage(displayName, text)
+    local cleanText = FilterText(text)
+    local msg = Instance.new("TextLabel")
+    msg.Size = UDim2.new(1, -15, 0, 0)
+    msg.AutomaticSize = Enum.AutomaticSize.Y
+    msg.BackgroundTransparency = 1
+    msg.RichText = true
+
+    local isMe = (displayName == LocalPlayer.DisplayName)
+    local color = isMe and "rgb(255,0,0)" or "rgb(255,255,255)"
+
+    msg.Text = string.format(
+        "<font color='%s'><b>[%s]</b></font>: <font color='rgb(255,255,255)'>%s</font>",
+        color, displayName, cleanText
+    )
+
+    msg.Font = Enum.Font.SourceSansBold
+    msg.TextSize = 18
+    msg.TextXAlignment = Enum.TextXAlignment.Left
+    msg.TextWrapped = true
+    msg.Parent = Scroll
+
+    task.defer(function()
+        Scroll.CanvasPosition = Vector2.new(0, 999999)
+    end)
+end
+
+-- SEND & RECEIVE
+Input.FocusLost:Connect(function(enterPressed)
+    if enterPressed and Input.Text ~= "" then
+        local rawText = Input.Text
+        AddMessage(LocalPlayer.DisplayName, rawText)
+        ChatRemote:FireServer(rawText)
+        Input.Text = ""
+    end
+end)
+
+ChatRemote.OnClientEvent:Connect(function(sender, message)
+    if sender.UserId ~= LocalPlayer.UserId then
+        AddMessage(sender.DisplayName, message)
+    end
+end)
+
+-- SERVER LOGIC
+if not _G.RedHubV10_Loaded then
+    _G.RedHubV10_Loaded = true
+    ChatRemote.OnServerEvent:Connect(function(player, msg)
+        ChatRemote:FireAllClients(player, msg)
+    end)
+end
+
+game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Chat, false)
+
+AddMessage("System", "Hello " .. LocalPlayer.DisplayName .. "! Click the red button to hide/show chat.")
